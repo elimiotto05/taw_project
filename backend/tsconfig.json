@@ -1,0 +1,14 @@
+// It tells TypeScript how to compile our code
+{
+  "compilerOptions": {
+    "target": "ES2022", //JavaScript version we want to generate
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "rootDir": "./src", // where our TypeScript source files are
+    "outDir": "./dist", // where compiled JavaScript files are
+    "strict": true, // enables stricter type checking, helping us detect mistakes
+    "esModuleInterop": true, // makes importing certain JavaScript libraries easier
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true
+  }
+}
