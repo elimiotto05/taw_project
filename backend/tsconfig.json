@@ -10,5 +10,6 @@
     "esModuleInterop": true, // makes importing certain JavaScript libraries easier
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
-  }
+  },
+  "include": ["src"] // the tests are run with tsx, they are not part of the build
 }

@@ -1,5 +1,5 @@
 
-import { scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
 //it takes the password entered by the user, 
 // recreates its hash using the same settings as the original Flask application
@@ -27,6 +27,15 @@ function derivePasswordHash(
             }
         );
     });
+}
+
+// Creates the text to store in the database for a new password.
+// The salt is random, so two users with the same password have different hashes.
+export async function hashPassword(password: string): Promise<string> {
+    const salt = randomBytes(8).toString("hex");
+    const hash = await derivePasswordHash(password, salt);
+
+    return `scrypt:32768:8:1$${salt}$${hash.toString("hex")}`;
 }
 
 // compares the result securely with the hash stored in PostgreSQL

@@ -4,6 +4,7 @@ import authRoutes from "./routes/auth.routes";
 import applicationRoutes from "./routes/application.routes";
 import institutionRoutes from "./routes/institution.routes";
 import coordinatorRoutes from "./routes/coordinator.routes";
+import { handleErrors, notFound } from "./middleware/error.middleware";
 
 const app = express();
 
@@ -18,5 +19,8 @@ app.use("/api/applications", applicationRoutes);
 app.use("/api/institutions", institutionRoutes);
 app.use("/api/coordinators", coordinatorRoutes);
 
+// These two must stay after the routes: Express runs middleware in order.
+app.use(notFound);
+app.use(handleErrors);
 
 export default app;
