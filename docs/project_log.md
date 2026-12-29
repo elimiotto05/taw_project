@@ -107,7 +107,8 @@ If a student asks for the application of another student, the answer is 404 and 
 ### 1.6 How it was checked
 
 - Six automatic tests (`npm test`), all passing: wrong password, missing token, token modified to become staff, applications visible to each role, application of another student, inactive institutions, closing without a transcript.
-- With Docker: first start from an empty database, restart of the backend, and deletion and new creation of the containers. The data was still there. This was done in a Linux test environment, so we still have to try `docker compose up --build` on our own computers.
+- With Docker: first start from an empty database, restart of the backend, and deletion and new creation of the containers. The data was still there. This was done in a Linux test environment.
+- On Elisa's Windows computer (29 December): `http://localhost:3000/api/hello` answers `{"status":"Hello from backend"}`. Login and data still have to be tried there.
 
 ### Still to do
 
