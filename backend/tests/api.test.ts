@@ -1,53 +1,20 @@
-// Tests of the API. They need an empty or already initialised database,
-// configured in the .env file. Run them with: npm test
+// Basic tests: login, tokens and what each role can see.
+// Run all the tests with: npm test
 
+import { login, request, startTestServer, stopTestServer } from "./helpers";
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import type { AddressInfo } from "node:net";
-import type { Server } from "node:http";
-
-import app from "../src/app";
-import { initDatabase } from "../src/database/init";
 import { pool } from "../src/database/pool";
 
-let server: Server;
-let baseUrl: string;
+before(startTestServer);
+after(stopTestServer);
 
-before(async () => {
-    await initDatabase();
-    // Port 0 means "any free port".
-    server = app.listen(0);
-    await new Promise((resolve) => server.once("listening", resolve));
-    baseUrl = `http://localhost:${(server.address() as AddressInfo).port}/api`;
-});
-
-after(async () => {
-    server.close();
-    await pool.end();
-});
-
-async function login(email: string): Promise<string> {
-    const response = await fetch(`${baseUrl}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password: "Password1!" })
-    });
-    assert.equal(response.status, 200);
-    return ((await response.json()) as any).token;
-}
-
-async function get(path: string, token?: string) {
-    const response = await fetch(`${baseUrl}${path}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-    });
-    return { status: response.status, body: (await response.json()) as any };
-}
+const get = (url: string, token?: string) => request("GET", url, token);
 
 test("wrong password is refused with 401", async () => {
-    const response = await fetch(`${baseUrl}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: "student1@taw.test", password: "wrong" })
+    const response = await request("POST", "/auth/login", undefined, {
+        email: "student1@taw.test",
+        password: "wrong"
     });
     assert.equal(response.status, 401);
 });

@@ -1,6 +1,8 @@
 import { pool } from "../database/pool";
 
-type UserRole = "Student" | "Coordinator" | "Staff";
+import type { PoolClient } from "pg";
+import type { ApplicationInput } from "../validation/application.validation";
+import type { AuthUser, UserRole } from "../types/user";
 
 // Columns shared by the list and by the detail of an application.
 // The table "users" is joined twice (student and coordinator), so we rename
@@ -39,7 +41,7 @@ const APPLICATION_QUERY = `
 
 // Returns the condition that limits what each role can see.
 // It uses $1 for the user id, so $1 must be the first parameter of the query.
-function visibilityCondition(role: UserRole): string {
+export function visibilityCondition(role: UserRole): string {
     switch (role) {
         case "Student":
             // A student only sees their own applications.
@@ -128,4 +130,102 @@ export async function findApplicationById(
         })),
         transcripts: transcripts.rows
     };
+}
+
+export type LockedApplication = {
+    application_id: number;
+    status: string;
+};
+
+// Used at the beginning of every change. FOR UPDATE locks the row until the
+// end of the transaction: if two requests arrive together (for example two
+// quick clicks on the same button) the second one waits and then sees the
+// new status, so the same operation cannot be done twice.
+export async function lockApplication(
+    client: PoolClient,
+    applicationId: number,
+    user: AuthUser
+): Promise<LockedApplication | undefined> {
+    const result = await client.query<LockedApplication>(
+        `SELECT ma.application_id, ma.status
+         FROM mobility_application ma
+         WHERE ${visibilityCondition(user.role)} AND ma.application_id = $2
+         FOR UPDATE`,
+        [user.id, applicationId]
+    );
+    return result.rows[0];
+}
+
+export async function insertApplication(
+    client: PoolClient,
+    studentId: number,
+    data: ApplicationInput
+): Promise<number> {
+    const result = await client.query(
+        `INSERT INTO mobility_application
+            (student_id, coordinator_id, institution_id, academic_year,
+             expected_period, notes, status, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'Created', NOW())
+         RETURNING application_id`,
+        [
+            studentId,
+            data.coordinator_id,
+            data.institution_id,
+            data.academic_year,
+            data.expected_period,
+            data.notes
+        ]
+    );
+    return result.rows[0].application_id;
+}
+
+export async function updateApplicationDetails(
+    client: PoolClient,
+    applicationId: number,
+    data: ApplicationInput
+): Promise<void> {
+    await client.query(
+        `UPDATE mobility_application
+         SET coordinator_id = $1, institution_id = $2, academic_year = $3,
+             expected_period = $4, notes = $5
+         WHERE application_id = $6`,
+        [
+            data.coordinator_id,
+            data.institution_id,
+            data.academic_year,
+            data.expected_period,
+            data.notes,
+            applicationId
+        ]
+    );
+}
+
+// COALESCE keeps the old date when the new one is not given (null).
+export async function updateApplicationStatus(
+    client: PoolClient,
+    applicationId: number,
+    status: string,
+    arrivalDate: string | null = null,
+    departureDate: string | null = null
+): Promise<void> {
+    await client.query(
+        `UPDATE mobility_application
+         SET status = $1,
+             arrival_date = COALESCE($2::date, arrival_date),
+             departure_date = COALESCE($3::date, departure_date)
+         WHERE application_id = $4`,
+        [status, arrivalDate, departureDate, applicationId]
+    );
+}
+
+// Deletes the application and, before it, everything that refers to it.
+export async function deleteApplicationRows(
+    client: PoolClient,
+    applicationId: number
+): Promise<void> {
+    const documents = "SELECT document_id FROM document WHERE application_id = $1";
+    await client.query(`DELETE FROM exam_mapping WHERE la_id IN (${documents})`, [applicationId]);
+    await client.query(`DELETE FROM learning_agreement WHERE la_id IN (${documents})`, [applicationId]);
+    await client.query("DELETE FROM document WHERE application_id = $1", [applicationId]);
+    await client.query("DELETE FROM mobility_application WHERE application_id = $1", [applicationId]);
 }

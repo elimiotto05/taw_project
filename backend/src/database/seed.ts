@@ -161,8 +161,8 @@ export async function seedDatabase(client: PoolClient): Promise<void> {
         startYear: currentYear, period: "Second semester", phase: "agreementApproved"
     });
     await addApplication(client, {
-        studentId: sara, coordinatorId: neri, institutionId: peking,
-        startYear: currentYear, period: "Second semester", phase: "preDeparture"
+        studentId: giulia, coordinatorId: neri, institutionId: singapore,
+        startYear: currentYear, period: "Full year", phase: "preDeparture"
     });
     await addApplication(client, {
         studentId: sara, coordinatorId: verdi, institutionId: berkeley,

@@ -42,3 +42,4 @@ taw_mobility, then:
 
 Write your PostgreSQL password in .env before the last command.
 To run the tests: npm test
+(they create their own database, taw_mobility_test, and do not change the other one)

@@ -108,12 +108,96 @@ If a student asks for the application of another student, the answer is 404 and 
 
 - Six automatic tests (`npm test`), all passing: wrong password, missing token, token modified to become staff, applications visible to each role, application of another student, inactive institutions, closing without a transcript.
 - With Docker: first start from an empty database, restart of the backend, and deletion and new creation of the containers. The data was still there. This was done in a Linux test environment.
-- On Elisa's Windows computer (29 December): `http://localhost:3000/api/hello` answers `{"status":"Hello from backend"}`. Login and data still have to be tried there.
+- On Elisa's Windows computer (29 December): `http://localhost:3000/api/hello` answers `{"status":"Hello from backend"}`. `http://localhost:3000/api/db-test` answers with the database `taw_mobility`, so backend and database work there too.
+
+## Step 2: the mobility process (29 December)
+
+In this step the backend learned the whole process, from the creation of an application to its closure. There is still no website: we try it with automatic tests.
+
+### 2.1 The process and the endpoints
+
+| Phase | Who | Request | Status after |
+|---|---|---|---|
+| Creates the application with the exam mappings | student | `POST /api/applications` | Created |
+| Edits or deletes it | student | `PUT` or `DELETE /api/applications/:id` | Created |
+| Uploads the Learning Agreement | student | `POST /api/applications/:id/learning-agreements` | Waiting for Learning Agreement approval |
+| Approves or rejects it | lecturer | `PATCH /api/learning-agreements/:id` | does not change |
+| Confirms the pre-departure phase | office | `PATCH /api/applications/:id` | Pre-departure completed |
+| Records the arrival date | student | `PATCH /api/applications/:id` | Mobility in progress |
+| Proposes a modification (can be repeated) | student | `POST /api/applications/:id/learning-agreements` | does not change |
+| Records the departure date | student | `PATCH /api/applications/:id` | Under exam recognition |
+| Uploads transcript and results | student | `POST /api/applications/:id/transcripts` | does not change |
+| Approves or rejects each exam | lecturer | `PATCH /api/exam-mappings/:id` | does not change |
+| Closes the application | office | `PATCH /api/applications/:id` | Closed |
+| Downloads a document | everybody who can see the application | `GET /api/documents/:id` | |
+
+All of them, except the delete and the download, answer with the updated application, in the same format as `GET /api/applications/:id`. In this way the frontend can refresh the page without another request.
+
+### 2.2 Examples of requests
+
+Creation:
+
+```json
+{
+  "academic_year": "2026/2027",
+  "institution_id": 1,
+  "coordinator_id": 4,
+  "expected_period": "Second semester",
+  "notes": "",
+  "exam_mappings": [
+    {
+      "foreign_course_code": "CS301",
+      "foreign_course_title": "Machine Learning",
+      "foreign_course_credits": 6,
+      "cafoscari_course_code": "CT0429",
+      "cafoscari_course_title": "Introduction to Machine Learning",
+      "cafoscari_course_credits": 6
+    }
+  ]
+}
+```
+
+Changes of status: `{ "status": "Pre-departure completed" }`, `{ "status": "Mobility in progress", "arrival_date": "2026-09-01" }`, `{ "status": "Under exam recognition", "departure_date": "2026-12-20" }`, `{ "status": "Closed" }`.
+
+Decisions: `{ "status": "Rejected", "motivation": "The credits are different" }` for a Learning Agreement, `{ "recognition_status": "Approved" }` for an exam. The motivation is required only for a rejection.
+
+The uploads are `multipart/form-data`, because JSON cannot contain a file:
+
+| Upload | Fields |
+|---|---|
+| Learning Agreement, first time | `file` |
+| Learning Agreement, after a rejection | `file`, `exam_mappings` |
+| Learning Agreement, during mobility | `file`, `exam_mappings`, `modification_description` |
+| Transcript | `file`, `results`, for example `[{"mapping_id": 1, "grade": "30L", "exam_date": "2026-12-10"}]` |
+
+Status codes of the errors: 400 the data is wrong, 401 no valid token, 403 the role cannot do it, 404 it does not exist or it is not yours, 409 the data is fine but this is not the right moment, 413 the file is bigger than 5 MB.
+
+### 2.3 Decisions we took
+
+- **One address for all the changes of status.** Instead of `/closeApplication` or `/startMobility` we use `PATCH` on the application with the new status. REST says that the URL is a noun and the method is the action.
+- **The rules are in two places.** The backend checks them to give a clear message. The triggers check them again, so the data is correct even if we make a mistake in the code.
+- **A rejected modification brings back the old exams.** We never overwrite an agreement. Each version has its own mappings, so to restore the old situation we only have to change which version is the current one. This also gives us the history of the documents, which is one of the optional ideas in the guidelines.
+- **The mobility cannot end with a modification still waiting.** Otherwise there would be no approved list of exams for the transcript.
+- **Transcript and results together.** We kept this choice from the old project: the lecturer can always compare the grades with the document. If some exams are rejected, the student sends only those again, with a new transcript.
+- **Files.** Only PDF, at most 5 MB. We check the first characters of the file and not only its name. On the disk the name is random, so two files cannot overwrite each other. The folder is not public: a file is sent only after checking who is asking.
+- **Double click.** If two equal requests arrive together, the first one locks the application and the second one waits, then it receives an error.
+
+### 2.4 Test data
+
+The application in "Pre-departure completed" now belongs to `student1`. Before, it belonged to `student3`, who already has a mobility in progress, and nobody can have two at the same time, so it was impossible to continue it. To receive the new test data: `docker compose down -v` and then `docker compose up --build`.
+
+### 2.5 How it was checked
+
+- There are now 14 automatic tests, all passing. The new ones follow one application from the creation to the closure. At each phase they also try what must not work: wrong role, wrong lecturer, wrong order, missing reason, file that is not a PDF, file too big, repeated exam, two requests at the same time.
+- The tests now use their own database (`taw_mobility_test`), so they do not change our data.
+- With Docker: an uploaded file could still be downloaded, identical, after deleting and creating the containers again.
 
 ### Still to do
 
 - Decide if we want the status "canceled", which the guidelines give as an example.
-- Step 2: creation of applications, uploads, approvals, mobility dates, transcript, exams and closure.
+- An exam that was planned but not passed abroad cannot be handled yet: all the exams of the agreement need a grade and an approval before the closure. We have to decide what should happen.
+- The page of the old project where the office adds and disables institutions.
+- Step 3: the Angular website.
 
 ## Use of AI
 
@@ -124,5 +208,6 @@ The guidelines ask what AI tools were used, how, and with what results. We write
 | Planning | ChatGPT | comparing the guidelines with the old project and planning the work | first plan and list of differences |
 | First backend (9 December) | *to be completed by us* | | |
 | Step 1 | Claude (Claude Code) | wrote the changes to the schema, the initialisation and test data, the corrections to the backend, the tests, the Docker files, and the first draft of this log | working, checked as described in 1.6 |
+| Step 2 | Claude (Claude Code) | wrote the endpoints of the process, the tests and this part of the log | working, checked as described in 2.5 |
 
 *To add after each step: what each of us reviewed, changed or rewrote.*
